@@ -1,1 +1,64 @@
-Firmware - Reloj Multiplexado de 6 DígitosEsta carpeta contiene el código fuente del microcontrolador (ESP32) encargado de controlar el reloj digital de 6 dígitos y 7 segmentos (cátodo común).📂 Contenido ActualTest_LedsPrograma de diagnóstico y verificación de hardware. Su objetivo es encender todos los segmentos de los 6 dígitos simultáneamente (mostrando 888888) junto con los LEDs separadores, permitiendo comprobar la correcta soldadura, el cableado y el funcionamiento de la etapa de potencia y multiplexado.⚙️ Arquitectura y FuncionamientoControl de Segmentos (74HC595): Se utiliza un registro de desplazamiento de 8 bits para manejar los segmentos a hasta g (y opcionalmente dp) utilizando solo 3 pines del ESP32. Los segmentos son activos en HIGH.Multiplexado de Dígitos (BC548): Los 6 dígitos de cátodo común se conmutan mediante transistores NPN (BC548) activos en HIGH.Tasa de Refresco: El tiempo de encendido por dígito está configurado por defecto en $2000\ \mu\text{s}$ ($2\ \text{ms}$), lo que proporciona una frecuencia de refresco aproximada de $83\ \text{Hz}$ para evitar parpadeos perceptibles al ojo humano.Prevención de Ghosting (Fantasmas): Antes de actualizar los datos en el registro de desplazamiento para el siguiente dígito, el código apaga todos los transistores de selección, evitando el encendido tenue no deseado de segmentos adyacentes.📌 Mapa de Pines (Pinout ESP32)Registro de Desplazamiento (74HC595)SeñalPin ESP32DescripciónPIN_SERGPIO 23Datos serie (DS)PIN_SRCLKGPIO 18Reloj de desplazamiento (SH_CP)PIN_RCLKGPIO 5Reloj de almacenamiento / Latch (ST_CP)Selección de Dígitos (Cátodos vía BC548)DígitoPin ESP32NotasSEL1GPIO 13Dígito 1SEL2GPIO 12Dígito 2 (⚠️ Pin de strapping - ver notas)SEL3GPIO 14Dígito 3SEL4GPIO 27Dígito 4SEL5GPIO 4Dígito 5SEL6GPIO 15Dígito 6Periféricos e InterfazFunciónPin ESP32Estado en Test_LedsPIN_SEPARADORESGPIO 2Encendido fijo (HIGH) (⚠️ Pin de strapping)PIN_MODEGPIO 32Configurado como INPUT_PULLUP (sin función aún)PIN_INCGPIO 33Configurado como INPUT_PULLUP (sin función aún)PIN_DECGPIO 25Configurado como INPUT_PULLUP (sin función aún)PIN_SETGPIO 26Configurado como INPUT_PULLUP (sin función aún)🛠️ Notas de Cableado y Consideraciones de HardwareConfiguración del 74HC595:Conectar el pin OE (Output Enable) directamente a GND.Conectar el pin MR (Master Reset) a $3.3\ \text{V}$ (o $5\ \text{V}$ si se alimenta el integrado con esa tensión; en ese caso, verificar compatibilidad de niveles lógicos con las salidas de $3.3\ \text{V}$ del ESP32).Colocar una resistencia limitadora de corriente de entre $220\ \Omega$ y $330\ \Omega$ en cada salida (Q0..Q7) antes de conectar a los ánodos de los segmentos.Etapa de Potencia (Transistores BC548):Conectar cada pin SEL del ESP32 a la base del transistor correspondiente a través de una resistencia de $1\ \text{k}\Omega$.Conectar el emisor a GND y el colector al cátodo común del dígito correspondiente.⚠️ Advertencia sobre Pines de Strapping (Arranque del ESP32):GPIO 12 (SEL2): Si este pin recibe un estado HIGH durante el encendido o reset, algunos módulos ESP32 fallan al arrancar (configura el voltaje de la memoria flash). Se recomienda colocar una resistencia de pull-down de $10\ \text{k}\Omega$ a GND en esta línea.GPIO 2 (PIN_SEPARADORES): También interviene en el modo de arranque. Como el programa lo fija en HIGH, si el microcontrolador no logra booteo o falla al flashear nuevo código, desconectá temporalmente esta línea durante el reset.🔧 Ajustes y Calibración en el CódigoAjuste de Brillo y Parpadeo: Si los dígitos se ven muy tenues o notas parpadeo, podés modificar la constante TIEMPO_DIGITO_US (se recomiendan valores entre 1000 y 3000 microsegundos).Mapeo de Segmentos: El mapeo actual asume Q0=a, Q1=b, Q2=c, Q3=d, Q4=e, Q5=f, Q6=g, Q7=dp. Si al ejecutar el test algún segmento no enciende en el orden correcto, ajustá los bits de la constante PATRON_8 (0b01111111 para encender a..g, o 0b11111111 si querés incluir el punto decimal).
+# Firmware — Reloj Digital Multiplexado (6 Dígitos, 7 Segmentos)
+
+Esta carpeta contiene el código de firmware para el reloj digital de 6 dígitos de 7 segmentos (cátodo común) controlado mediante un **ESP32**, un registro de desplazamiento **74HC595** y etapas de conmutación con transistores **BC548**.
+
+Actualmente incluye únicamente el programa de prueba **`Test_Leds`**, diseñado para verificar el conexionado, el multiplexado y el encendido de todos los segmentos (`888888`) junto con los separadores.
+
+---
+
+## Estado actual
+
+* **Programa incluido:** `Test_Leds`
+* **Función:** Mantiene encendidos todos los segmentos (`a..g`, sin punto decimal por defecto) de los 6 dígitos mediante multiplexado por división de tiempo, dejando los separadores (`D1–D4`) en estado `HIGH` fijo e inicializando los pines de pulsadores con pull-up interno (sin lógica asignada todavía).
+* **Salida serie (`115200` baudios):** Imprime `"Test display: mostrando 888888"` al iniciar.
+
+---
+
+## Mapa de pines (Pinout)
+
+### Registro de desplazamiento 74HC595
+
+| Señal | GPIO ESP32 | Función en el código |
+| :--- | :---: | :--- |
+| `SER` (Datos serie) | `GPIO 23` | `PIN_SER` (`MSBFIRST`) |
+| `SRCLK` (Clock de desplazamiento) | `GPIO 18` | `PIN_SRCLK` |
+| `RCLK` (Latch / salida paralela) | `GPIO 5` | `PIN_RCLK` |
+
+### Selección de dígitos (`SEL1`–`SEL6`, activos en `HIGH`)
+
+| Dígito | GPIO ESP32 | Observaciones |
+| :---: | :---: | :--- |
+| `SEL1` | `GPIO 13` | Base del BC548 vía resistencia (~1 kΩ) |
+| `SEL2` | `GPIO 12` | **Pin de strapping:** usar pull-down de 10 kΩ a GND |
+| `SEL3` | `GPIO 14` | Base del BC548 vía resistencia (~1 kΩ) |
+| `SEL4` | `GPIO 27` | Base del BC548 vía resistencia (~1 kΩ) |
+| `SEL5` | `GPIO 4` | Base del BC548 vía resistencia (~1 kΩ) |
+| `SEL6` | `GPIO 15` | Base del BC548 vía resistencia (~1 kΩ) |
+
+### Separadores y pulsadores
+
+| Señal | GPIO ESP32 | Estado / Configuración en `Test_Leds` |
+| :--- | :---: | :--- |
+| Separadores (`D1–D4`) | `GPIO 2` | Salida en `HIGH` fijo (**pin de strapping**) |
+| `PIN_MODE` | `GPIO 32` | `INPUT_PULLUP` (sin función asignada) |
+| `PIN_INC` | `GPIO 33` | `INPUT_PULLUP` (sin función asignada) |
+| `PIN_DEC` | `GPIO 25` | `INPUT_PULLUP` (sin función asignada) |
+| `PIN_SET` | `GPIO 26` | `INPUT_PULLUP` (sin función asignada) |
+
+---
+
+## Notas de cableado y hardware
+
+* **74HC595 (`OE` y `MR`):** Conectá `OE` a `GND` y `MR` a `3,3 V` (o a `5 V` si alimentás el integrado a `5 V`, verificando en ese caso la compatibilidad de niveles lógicos con el ESP32).
+* **Resistencias de segmentos:** Cada salida `Q0..Q7` del 74HC595 debe llevar su resistencia limitadora (aprox. **220–330 Ω**) antes del segmento correspondiente.
+* **Etapa de dígitos con BC548:** Cada señal `SEL` va a la base del transistor BC548 a través de una resistencia de aprox. **1 kΩ**, con el **emisor a GND** y el **colector al cátodo** del display correspondiente. Con `SEL` en `HIGH`, el dígito se activa.
+* **Precaución con `GPIO 12` (`SEL2`):** Es un pin de *strapping* del ESP32. Si queda en `HIGH` al arrancar, algunos módulos no bootean correctamente. Conviene colocar una resistencia **pull-down de 10 kΩ a GND** en esa línea.
+* **Precaución con `GPIO 2` (separadores):** También es pin de *strapping*. Como en este test va a `HIGH` fijo, si el módulo presenta problemas para arrancar o flashear, probá desconectar esa línea durante el reset.
+
+---
+
+## Funcionamiento del código y ajustes
+
+* **Prevención de efecto fantasma (*ghosting*):** Dentro de `refrescarDisplay()`, la función `apagarTodosLosDigitos()` apaga todos los `SEL` antes de actualizar los datos en el 74HC595 y activar el siguiente dígito.
+* **Brillo y frecuencia de refresco:** `TIEMPO_DIGITO_US` está definido en `2000` µs (2 ms por dígito, equivalente a ~83 Hz de refresco en 6 dígitos). Si notás brillo bajo o parpadeo, ajustá este valor (por ejemplo, entre `1000` y `3000` µs).
+* **Orden de bits y mapeo de segmentos:** El código asume el orden `Q0=a, Q1=b, Q2=c, Q3=d, Q4=e, Q5=f, Q6=g, Q7=dp` con `PATRON_8 = 0b01111111` (o `0b11111111` si querés incluir el punto decimal). Si al mostrar `888888` algún segmento no coincide con tu conexionado, ajustá el patrón o la tabla de mapeo.
